@@ -1,0 +1,26 @@
+services:  # List of containers/services Docker should run
+
+  mongodb:  # First service: MongoDB database
+    image: mongo:7  # Use the official MongoDB version 7 image
+    container_name: wrc_mongodb  # Name the container wrc_mongodb
+    ports:  # Expose container ports to your laptop
+      - "27017:27017"  # laptop port 27017 -> MongoDB container port 27017
+    volumes:  # Persistent storage for MongoDB data
+      - mongodb_data:/data/db  # Save MongoDB database files in docker volume
+
+  minio:  # Second service: MinIO object/blob storage
+    image: minio/minio  # Use the official MinIO image
+    container_name: wrc_minio  # Name the container wrc_minio
+    ports:  # Expose MinIO ports to your laptop
+      - "9000:9000"  # laptop port 9000 -> MinIO API port used by Python
+      - "9001:9001"  # laptop port 9001 -> MinIO web console in browser
+    environment:  # Environment variables/settings for MinIO
+      MINIO_ROOT_USER: minioadmin  # MinIO username
+      MINIO_ROOT_PASSWORD: minioadmin  # MinIO password
+    command: server /data --console-address ":9001"  # Start MinIO and expose console on 9001
+    volumes:  # Persistent storage for MinIO files
+      - minio_data:/data  # Save uploaded files in docker volume
+
+volumes:  # Define named Docker volumes
+  mongodb_data:  # Volume that stores MongoDB data
+  minio_data:  # Volume that stores MinIO files
