@@ -1,3 +1,10 @@
+"""Scrapy settings for the WRC scraper project."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
 # Scrapy settings for wrc_scraper project
 #
 # For simplicity, this file contains only settings considered important or
@@ -6,6 +13,32 @@
 #     https://docs.scrapy.org/en/latest/topics/settings.html
 #     https://docs.scrapy.org/en/latest/topics/downloader-middleware.html
 #     https://docs.scrapy.org/en/latest/topics/spider-middleware.html
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+def _require_env(name):
+    """Return a required environment variable or raise a clear error."""
+
+    value = os.getenv(name)
+    if value is None or value == "":
+        raise ValueError(f"Missing required environment variable: {name}")
+    return value
+
+
+def _get_bool_env(name):
+    """Parse a boolean environment variable."""
+
+    value = _require_env(name).strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(
+        f"Invalid boolean value for {name}: {value}. "
+        "Use true/false, 1/0, yes/no, or on/off."
+    )
 
 BOT_NAME = "wrc_scraper"
 
@@ -19,12 +52,12 @@ ADDONS = {}
 #USER_AGENT = "wrc_scraper (+http://www.yourdomain.com)"
 
 # Obey robots.txt rules
-ROBOTSTXT_OBEY = True
+ROBOTSTXT_OBEY = _get_bool_env("ROBOTSTXT_OBEY")
 
 # Concurrency and throttling settings
-#CONCURRENT_REQUESTS = 16
-CONCURRENT_REQUESTS_PER_DOMAIN = 1
-DOWNLOAD_DELAY = 1
+CONCURRENT_REQUESTS = int(_require_env("CONCURRENT_REQUESTS"))
+CONCURRENT_REQUESTS_PER_DOMAIN = int(_require_env("CONCURRENT_REQUESTS_PER_DOMAIN"))
+DOWNLOAD_DELAY = int(_require_env("DOWNLOAD_DELAY"))
 
 # Disable cookies (enabled by default)
 #COOKIES_ENABLED = False
@@ -85,3 +118,6 @@ DOWNLOAD_DELAY = 1
 
 # Set settings whose default value is deprecated to a future-proof value
 FEED_EXPORT_ENCODING = "utf-8"
+# Keep Scrapy output simple so the project's JSON logs stay easy to read.
+LOG_LEVEL = "INFO"
+LOG_FORMAT = "%(message)s"

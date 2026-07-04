@@ -1,26 +1,109 @@
-services:  # List of containers/services Docker should run
+services:
+  mongodb:
+    image: mongo:7
+    container_name: wrc_mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
 
-  mongodb:  # First service: MongoDB database
-    image: mongo:7  # Use the official MongoDB version 7 image
-    container_name: wrc_mongodb  # Name the container wrc_mongodb
-    ports:  # Expose container ports to your laptop
-      - "27017:27017"  # laptop port 27017 -> MongoDB container port 27017
-    volumes:  # Persistent storage for MongoDB data
-      - mongodb_data:/data/db  # Save MongoDB database files in docker volume
+  minio:
+    image: minio/minio
+    container_name: wrc_minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
 
-  minio:  # Second service: MinIO object/blob storage
-    image: minio/minio  # Use the official MinIO image
-    container_name: wrc_minio  # Name the container wrc_minio
-    ports:  # Expose MinIO ports to your laptop
-      - "9000:9000"  # laptop port 9000 -> MinIO API port used by Python
-      - "9001:9001"  # laptop port 9001 -> MinIO web console in browser
-    environment:  # Environment variables/settings for MinIO
-      MINIO_ROOT_USER: minioadmin  # MinIO username
-      MINIO_ROOT_PASSWORD: minioadmin  # MinIO password
-    command: server /data --console-address ":9001"  # Start MinIO and expose console on 9001
-    volumes:  # Persistent storage for MinIO files
-      - minio_data:/data  # Save uploaded files in docker volume
+  airflow-postgres:
+    image: postgres:16
+    container_name: wrc_airflow_postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_postgres_data:/var/lib/postgresql/data
 
-volumes:  # Define named Docker volumes
-  mongodb_data:  # Volume that stores MongoDB data
-  minio_data:  # Volume that stores MinIO files
+  airflow-init:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    container_name: wrc_airflow_init
+    depends_on:
+      - airflow-postgres
+      - mongodb
+      - minio
+    env_file:
+      - .env
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      MONGO_URI: mongodb://mongodb:27017
+      MINIO_ENDPOINT: minio:9000
+    volumes:
+      - ./:/opt/airflow/workspace
+      - ./dags:/opt/airflow/dags
+      - airflow_logs:/opt/airflow/logs
+    command: >
+      bash -c "airflow db migrate &&
+               (airflow users list | grep -q admin ||
+               airflow users create --username admin --password admin --firstname Kedra --lastname User --role Admin --email admin@example.com)"
+
+  airflow-webserver:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    container_name: wrc_airflow_webserver
+    restart: unless-stopped
+    depends_on:
+      - airflow-init
+    env_file:
+      - .env
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      MONGO_URI: mongodb://mongodb:27017
+      MINIO_ENDPOINT: minio:9000
+    volumes:
+      - ./:/opt/airflow/workspace
+      - ./dags:/opt/airflow/dags
+      - airflow_logs:/opt/airflow/logs
+    ports:
+      - "8080:8080"
+    command: webserver
+
+  airflow-scheduler:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
+    container_name: wrc_airflow_scheduler
+    restart: unless-stopped
+    depends_on:
+      - airflow-init
+    env_file:
+      - .env
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      MONGO_URI: mongodb://mongodb:27017
+      MINIO_ENDPOINT: minio:9000
+    volumes:
+      - ./:/opt/airflow/workspace
+      - ./dags:/opt/airflow/dags
+      - airflow_logs:/opt/airflow/logs
+    command: scheduler
+
+volumes:
+  mongodb_data:
+  minio_data:
+  airflow_postgres_data:
+  airflow_logs:
